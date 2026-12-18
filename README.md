@@ -118,6 +118,19 @@ The v3 package is available in the Debian and Ubuntu repositories:
 
 A v4 Debian package is planned.
 
+## Funding
+
+pgloader is open source, developed in public, and free to use. Its maintenance is
+funded by the companies that run it in production, through [OSS
+Maintenance](https://oss.theartofpostgresql.com/pgloader/). Funding is what makes a quarterly release goal
+possible, and it gives funded members an earlier look at their issues (a
+written first assessment within 5 business days, a target) and a say in the
+roadmap.
+
+Companies that ship, host or support PostgreSQL for others can join the
+[Partner Program](https://oss.theartofpostgresql.com/partner/). A public [quarterly
+report](https://oss.theartofpostgresql.com/letters/) shows what moved.
+
 ## LICENCE
 
 pgloader is available under [The PostgreSQL

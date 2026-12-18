@@ -14,6 +14,12 @@ etc.
 __ https://github.com/dimitri/pgloader
 __ https://github.com/dimitri/pgloader
 
+.. note::
+
+   pgloader is open source and free to use. Its maintenance is funded by the
+   companies that run it in production: see `OSS Maintenance
+   <https://oss.theartofpostgresql.com/pgloader/>`_ and the `Partner Program <https://oss.theartofpostgresql.com/partner/>`_.
+
 pgloader loads data from various sources into PostgreSQL. It can transform
 the data it reads on the fly and submit raw SQL before and after the
 loading. It uses the `COPY` PostgreSQL protocol to stream the data into the
