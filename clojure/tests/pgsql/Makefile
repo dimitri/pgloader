@@ -18,6 +18,7 @@ populate:
 	java -jar $(JAR) /suite/source/load-timestamps.load
 
 run: populate
+	java -Xmx128m -cp $(JAR) clojure.main /suite/source/cursor.clj
 	$(PGLOADER_CMD) /suite/pgsql.load
 	java -jar $(JAR) regress $(REGRESS_FLAGS) /suite
 

@@ -1,5 +1,5 @@
 (ns pgloader.source.pgsql
-  (:require [pgloader.source.protocol :refer [Source partition-source]]
+  (:require [pgloader.source.protocol :refer [Source partition-source read-query]]
             [pgloader.log :as plog]
             [hugsql.core :as hugsql]
             [clojure.string :as str]
@@ -197,7 +197,7 @@
                       :fkeys (parse-fk-rules fks)})))
            (sort-by :table-name))))
 
-  (read-rows [_ table-spec-entry]
+  (read-rows [this table-spec-entry]
     (let [{:keys [table-name columns schema citus-read-sql]} table-spec-entry
           source-schema (or (:source-schema table-spec-entry) schema)
           base-sql (or citus-read-sql
@@ -207,58 +207,45 @@
           sql (if (and ctid-lo ctid-hi)
                 (str base-sql " " (first (ctid-where-sqlvec {:lo (str "'(" ctid-lo ",0)'::tid")
                                                              :hi (str "'(" ctid-hi ",0)'::tid")})))
-                base-sql)
-          _ (log/debug (str "PGSQL read-rows: " sql))
-          stmt (.prepareStatement conn sql)]
-      (try
-        (.setFetchSize stmt 1000)
-        (.setFetchDirection stmt ResultSet/FETCH_FORWARD)
-        (let [rs (.executeQuery stmt)
-              meta (.getMetaData rs)
-              n (.getColumnCount meta)]
-          ((fn thisfn []
-             (when (.next rs)
-               (lazy-seq
-                (cons (loop [i 1
-                             result (transient [])]
-                        (if (<= i n)
-                          (recur (inc i)
-                                 (conj! result
-                                        (let [v (.getObject rs i)]
-                                          (when v (str v)))))
-                          (persistent! result)))
-                      (thisfn)))))))
-        (catch Exception e
-          (log/error (str "Query failed: " sql " - " (.getMessage e)))
-          (throw e)))))
+                base-sql)]
+      (log/debug (str "PGSQL read-rows: " sql))
+      (:rows (read-query this sql))))
 
   (read-query [_ sql]
-    (let [stmt (.prepareStatement conn sql)]
+    ;; pgJDBC only fetches in batches while a transaction is open.
+    (let [stmt (.prepareStatement conn sql)
+          own-tx? (.getAutoCommit conn)
+          finish! (fn [success?]
+                    (try
+                      (.close stmt)
+                      (finally
+                        (when own-tx?
+                          (if success? (.commit conn) (.rollback conn))
+                          (.setAutoCommit conn true)))))]
       (try
+        (when own-tx? (.setAutoCommit conn false))
         (.setFetchSize stmt 1000)
         (.setFetchDirection stmt ResultSet/FETCH_FORWARD)
         (let [rs (.executeQuery stmt)
               meta (.getMetaData rs)
-              n (.getColumnCount meta)
-              cols (vec (map (fn [i]
-                               {:column-name (.getColumnName meta i)
-                                :column-type (.getColumnTypeName meta i)})
-                             (range 1 (inc n))))]
-          {:columns cols
-           :rows
-           ((fn thisfn []
-              (when (.next rs)
-                (lazy-seq
-                 (cons (loop [i 1 result (transient [])]
-                         (if (<= i n)
-                           (recur (inc i)
-                                  (conj! result
-                                         (let [v (.getObject rs i)]
-                                           (when v (str v)))))
-                           (persistent! result)))
-                       (thisfn))))))})
-        (catch Exception e
-          (log/error (str "Query failed: " sql " - " (.getMessage e)))
+              indices (range 1 (inc (.getColumnCount meta)))]
+          (letfn [(rows []
+                    (lazy-seq
+                     (try
+                       (if (.next rs)
+                         (cons (mapv #(some-> (.getObject rs (int %)) str) indices)
+                               (rows))
+                         (finish! true))
+                       (catch Throwable e
+                         (finish! false)
+                         (throw e)))))]
+            {:columns (mapv (fn [i]
+                              {:column-name (.getColumnName meta i)
+                               :column-type (.getColumnTypeName meta i)})
+                            indices)
+             :rows (rows)}))
+        (catch Throwable e
+          (finish! false)
           (throw e)))))
 
   (create-view! [_ view-name source-schema sql]
