@@ -50,6 +50,19 @@
       (is (:create-indexes (:with-options cmd)))
       (is (:include-drop (:with-options cmd))))))
 
+(deftest test-disable-indexes-and-foreign-keys
+  (doseq [source ["mysql://user@localhost/mydb" "sqlite:///tmp/source.db"]]
+    (let [parse #(get-in (parser/parse-string
+                          (str "LOAD DATABASE FROM " source " INTO postgresql:///target WITH " % ";"))
+                         [:ok :with-options])]
+      (is (= {:create-indexes false} (parse "create no index")))
+      (is (= {:create-indexes false :foreign-keys false}
+             (parse "create no indexes, no foreign keys")))
+      (is (= {:create-indexes false :foreign-keys true}
+             (parse "create no indexes, foreign keys")))
+      (is (= {:create-indexes true :foreign-keys false}
+             (parse "create indexes, no foreign keys"))))))
+
 (deftest test-parse-mysql-with-cast
   (let [result (parser/parse-string
                 "LOAD DATABASE FROM mysql://user@localhost/mydb
