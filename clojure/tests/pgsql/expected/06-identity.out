@@ -1,0 +1,7 @@
+Output format is unaligned.
+id|ALWAYS
+tag|BY DEFAULT
+BEGIN
+42|102
+INSERT 0 1
+ROLLBACK

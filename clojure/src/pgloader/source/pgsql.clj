@@ -185,7 +185,8 @@
                                                          :else (pg-type->pg col-type))
                                           :is-nullable (= "YES" (:is_nullable c))
                                           :column-default (when-not ai (:column_default c))
-                                          :extra (when ai "auto_increment")}))
+                                          :identity-generation (:identity_generation c)
+                                          :extra (when (or ai (:identity_generation c)) "auto_increment")}))
                                      cols)
                       :primary-key (mapv :column_name pkeys)
                       :indexes (->> idxes
