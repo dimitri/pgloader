@@ -369,6 +369,14 @@
           sql (ddl/column-def col)]
       (is (str/includes? sql "DEFAULT b'0'"))))
 
+  (testing "now() keeps its parentheses in a PostgreSQL default (#1788)"
+    (doseq [default ["now()" "NOW()"]]
+      (is (str/ends-with? (ddl/column-def {:column-name "created_at"
+                                           :column-type "timestamptz"
+                                           :is-nullable true
+                                           :column-default default})
+                          (str "DEFAULT " default)))))
+
   (testing "current_timestamp(6) DEFAULT strips precision for PG (#1403)"
     (let [col {:column-name "ts" :column-type "datetime(6)"
                :is-nullable true :extra ""

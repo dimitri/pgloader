@@ -161,8 +161,7 @@
       (re-matches #"(?i)^[X]'.*'$" val) val
       ;; Known PostgreSQL keywords/functions: don't quote, strip precision (#1403)
       (#{"CURRENT_TIMESTAMP" "CURRENT_DATE" "CURRENT_TIME"
-         "LOCALTIMESTAMP" "LOCALTIME" "TRUE" "FALSE"
-         "NOW"}
+         "LOCALTIMESTAMP" "LOCALTIME" "TRUE" "FALSE"}
        stripped) (str/lower-case stripped)
       ;; PostgreSQL function call expressions (e.g. nextval(…), gen_random_uuid()):
       ;; pass through unquoted so they are treated as SQL expressions (#1497).
