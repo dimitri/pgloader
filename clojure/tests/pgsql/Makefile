@@ -10,6 +10,7 @@ all: run
 # Always use the v4 JAR for this step — it is a prerequisite, not what
 # the pgsql-to-pgsql path is testing.
 populate:
+	psql -X -v ON_ERROR_STOP=1 -h source -d source -f /suite/source/04-idx.sql
 	java -jar $(JAR) /suite/source/load-chinook.load
 	java -jar $(JAR) /suite/source/load-sqlite.load
 	java -jar $(JAR) /suite/source/load-dbf.load

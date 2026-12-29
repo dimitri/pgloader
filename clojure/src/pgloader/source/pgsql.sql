@@ -39,34 +39,26 @@ SELECT kcu.column_name
 
 -- :name table-indexes :? :*
 -- :doc Indexes for a table (excluding PRIMARY KEY)
-SELECT i.indexname   AS index_name,
-       i.indexdef    AS index_def,
-       am.amname     AS index_type,
-       i.tablespace  AS tablespace
-  FROM pg_indexes i
-  JOIN pg_class c ON c.relname = i.indexname
-  JOIN pg_am am ON am.oid = c.relam
- WHERE i.schemaname = :schema
-   AND i.tablename  = :table
-   AND i.indexname NOT IN (
-       SELECT constraint_name
-         FROM information_schema.table_constraints
-        WHERE table_schema = :schema
-          AND table_name   = :table
-          AND constraint_type = 'PRIMARY KEY'
-   )
- ORDER BY i.indexname
-
--- :name table-index-cols :? :*
--- :doc List columns for a specific index
-SELECT a.attname AS column_name,
-       i.indoption
+SELECT i.relname AS index_name,
+       idx.indisunique AS is_unique,
+       a.attname AS column_name
   FROM pg_index idx
-  JOIN pg_class c ON c.oid = idx.indexrelid
-  JOIN pg_attribute a ON a.attrelid = idx.indrelid
-                     AND a.attnum = ANY(idx.indkey)
- WHERE c.relname = :index_name
- ORDER BY array_position(idx.indkey, a.attnum)
+  JOIN pg_class t ON t.oid = idx.indrelid
+  JOIN pg_namespace n ON n.oid = t.relnamespace
+  JOIN pg_class i ON i.oid = idx.indexrelid
+  JOIN pg_am am ON am.oid = i.relam
+ CROSS JOIN LATERAL unnest(idx.indkey) WITH ORDINALITY AS k(attnum, pos)
+  JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+ WHERE n.nspname = :schema
+   AND t.relname = :table
+   AND NOT idx.indisprimary
+   AND idx.indisvalid
+   AND am.amname = 'btree'
+   -- Never turn a partial or expression index into a full-column constraint.
+   AND idx.indpred IS NULL
+   AND idx.indexprs IS NULL
+   AND k.pos <= idx.indnkeyatts
+ ORDER BY i.relname, k.pos
 
 -- :name table-fkeys :? :*
 -- :doc Foreign key constraints for a table
