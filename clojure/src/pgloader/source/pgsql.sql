@@ -94,8 +94,9 @@ SELECT tc.constraint_name,
  ORDER BY tc.constraint_name, kcu.ordinal_position
 
 -- :name table-relpages :? :1
--- :doc Number of 8kB disk pages in a table (pg_class.relpages); used to compute ctid ranges
-SELECT c.relpages AS relpages
+-- :doc Current heap blocks. relpages is only an estimate from the last ANALYZE.
+SELECT pg_relation_size(c.oid) / CAST(current_setting('block_size') AS bigint) AS relpages,
+       CAST(current_setting('block_size') AS bigint) AS block_size
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
  WHERE n.nspname = :schema

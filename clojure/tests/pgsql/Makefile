@@ -15,6 +15,7 @@ populate:
 	java -jar $(JAR) /suite/source/load-dbf.load
 	java -jar $(JAR) /suite/source/load-track.load
 	java -jar $(JAR) /suite/source/load-places.load
+	psql -X -v ON_ERROR_STOP=1 -h source -d source -f /suite/source/08-ctid.sql
 	java -jar $(JAR) /suite/source/load-timestamps.load
 
 run: populate

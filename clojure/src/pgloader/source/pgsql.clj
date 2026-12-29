@@ -123,22 +123,6 @@
 
 (declare pgsql-partition-source)
 
-(defn- split-range-pg
-  "Divide [lo, hi) into chunks of size chunk-size. Returns seq of [lo hi] pairs."
-  [lo hi chunk-size]
-  (when (and lo hi (< lo hi) (pos? chunk-size))
-    (take-while (fn [[a _]] (< a hi))
-                (iterate (fn [[_ b]] [b (min hi (+ b chunk-size))])
-                         [lo (min hi (+ lo chunk-size))]))))
-
-(defn- distribute-pg
-  "Round-robin distribute coll across n buckets. Returns vector of n vectors."
-  [coll n]
-  (let [buckets (mapv (fn [_] (transient [])) (range n))]
-    (doseq [[i item] (map-indexed vector coll)]
-      (conj! (nth buckets (mod i n)) item))
-    (mapv persistent! buckets)))
-
 (deftype PGSQLSource
          [^Connection conn
           ^String source-name-str
@@ -324,19 +308,17 @@
                 _        (when (< ver-num 140000)
                            (log/debug (str "PG " (quot ver-num 10000) " < 14; skipping ctid partition for " table-name))
                            (throw (ex-info "PG < 14" {:skip true})))
-                relpages (some-> (table-relpages conn {:schema schema :table table-name}) :relpages long)]
-            (when (and relpages (> relpages 0))
-              (let [pages-per-chunk (max 10 (long (/ chunk-bytes 8192)))
-                    ranges          (vec (split-range-pg 0 relpages pages-per-chunk))]
-                (when (>= (count ranges) 2)
-                  (let [buckets (distribute-pg ranges n)]
-                    (keep-indexed
-                     (fn [_i bucket]
-                       (when (seq bucket)
-                         (let [lo (ffirst bucket)
-                               hi (second (last bucket))]
-                           (->PGSQLSource (connection uri-map) source-name-str uri-map lo hi))))
-                     buckets))))))
+                {:keys [relpages block_size]} (table-relpages conn {:schema schema :table table-name})]
+            (when (and relpages (pos? relpages))
+              (let [pages-per-chunk (max 10 (quot chunk-bytes block_size))
+                    chunks (inc (quot (dec relpages) pages-per-chunk))
+                    readers (min n chunks)]
+                ;; Each reader issues one scan, so give it one contiguous range.
+                (when (> readers 1)
+                  (for [i (range readers)]
+                    (->PGSQLSource (connection uri-map) source-name-str uri-map
+                                   (quot (* i relpages) readers)
+                                   (quot (* (inc i) relpages) readers)))))))
           (catch clojure.lang.ExceptionInfo e
             (when-not (:skip (ex-data e)) (log/warn (str "partition-source PG: " (.getMessage e))))
             nil)
