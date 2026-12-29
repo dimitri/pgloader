@@ -13,6 +13,7 @@ populate:
 	java -jar $(JAR) /suite/source/load-chinook.load
 	java -jar $(JAR) /suite/source/load-sqlite.load
 	java -jar $(JAR) /suite/source/load-dbf.load
+	psql -X -v ON_ERROR_STOP=1 -h source -d source -f /suite/source/09-generated.sql
 	java -jar $(JAR) /suite/source/load-track.load
 	java -jar $(JAR) /suite/source/load-places.load
 	java -jar $(JAR) /suite/source/load-timestamps.load

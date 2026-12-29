@@ -183,6 +183,7 @@
                                                               (:datetime_precision c))
                                                          (str (pg-type->pg col-type) "(" (:datetime_precision c) ")")
                                                          :else (pg-type->pg col-type))
+                                          :generated-expression (:generation_expression c)
                                           :is-nullable (= "YES" (:is_nullable c))
                                           :column-default (when-not ai (:column_default c))
                                           :extra (when ai "auto_increment")}))
