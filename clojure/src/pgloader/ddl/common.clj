@@ -207,7 +207,10 @@
         ;; was applied). When source equals column-type, no target was set; still call
         ;; pg-type-for so MySQL type names (datetime, etc.) map to their PG equivalents.
         src-type (:source-column-type col)
-        pg-type (if (and src-type (not= src-type column-type))
+        identity-mode (when (and (auto-increment? extra)
+                                 (#{"smallint" "integer" "bigint"} column-type))
+                        (#{"ALWAYS" "BY DEFAULT"} (:identity-generation col)))
+        pg-type (if (or identity-mode (and src-type (not= src-type column-type)))
                   column-type
                   (pg-type-for (or src-type column-type) extra))
         quoted-name (identifier-quote column-name)]
@@ -240,7 +243,9 @@
                         (not= "NULL" (str column-default))
                         (not zero?))
                " NOT NULL")
-             default-str)))))
+             (if identity-mode
+               (str " GENERATED " identity-mode " AS IDENTITY")
+               default-str))))))
 
 (defn table-not-null-check
   "Check if we should include a WHEN condition for NOT NULL validation."
