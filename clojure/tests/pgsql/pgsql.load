@@ -3,4 +3,4 @@ LOAD DATABASE
      INTO postgresql://pgloader:pgloader@target:5432/target
 
      WITH include drop, create tables, create indexes, reset sequences,
-          foreign keys;
+          foreign keys, multiple readers per thread, concurrency = 2, chunk size = 2 MB;
