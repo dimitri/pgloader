@@ -115,12 +115,6 @@
              :on-update (-> rows first :update_rule)})
           grouped)))
 
-(defn- build-index-cols [^java.sql.Connection conn index-name]
-  (try
-    (mapv :column_name (table-index-cols conn {:index_name index-name}))
-    (catch Exception _
-      [])))
-
 (declare pgsql-partition-source)
 
 (defn- split-range-pg
@@ -188,12 +182,11 @@
                                           :extra (when ai "auto_increment")}))
                                      cols)
                       :primary-key (mapv :column_name pkeys)
-                      :indexes (->> idxes
-                                    (mapv (fn [idx]
-                                            {:name (:index_name idx)
-                                             :unique (str/includes? (str/upper-case (:index_def idx)) "UNIQUE")
-                                             :columns (build-index-cols conn (:index_name idx))}))
-                                    (filterv #(seq (:columns %))))
+                      :indexes (mapv (fn [rows]
+                                       {:name (:index_name (first rows))
+                                        :unique (:is_unique (first rows))
+                                        :columns (mapv :column_name rows)})
+                                     (partition-by :index_name idxes))
                       :fkeys (parse-fk-rules fks)})))
            (sort-by :table-name))))
 
