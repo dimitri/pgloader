@@ -1,6 +1,7 @@
 (ns pgloader.source.pgsql
   (:require [pgloader.source.protocol :refer [Source partition-source]]
             [pgloader.log :as plog]
+            [pgloader.ddl.common :as ddl]
             [hugsql.core :as hugsql]
             [clojure.string :as str]
             [next.jdbc :as jdbc]
@@ -202,8 +203,8 @@
           source-schema (or (:source-schema table-spec-entry) schema)
           base-sql (or citus-read-sql
                        (let [col-names (mapv :column-name columns)
-                             col-list (str/join ", " (map #(str "CAST(\"" % "\" AS text)") col-names))]
-                         (str "SELECT " col-list " FROM \"" source-schema "\".\"" table-name "\"")))
+                             col-list (str/join ", " (map #(str "CAST(" (ddl/identifier-quote %) " AS text)") col-names))]
+                         (str "SELECT " col-list " FROM " (ddl/quote-fqname source-schema table-name))))
           sql (if (and ctid-lo ctid-hi)
                 (str base-sql " " (first (ctid-where-sqlvec {:lo (str "'(" ctid-lo ",0)'::tid")
                                                              :hi (str "'(" ctid-hi ",0)'::tid")})))
@@ -266,7 +267,7 @@
     ;; user omitted a schema prefix, matching the v3 behaviour of creating in
     ;; the current search_path schema.
     (let [schema (or source-schema "public")
-          qname  (str "\"" schema "\".\"" view-name "\"")]
+          qname  (ddl/quote-fqname schema view-name)]
       (jdbc/execute! conn [(str "CREATE VIEW " qname " AS " sql)])
       (let [cols  (columns conn {:schema schema :table view-name})
             pkeys (table-pkeys conn {:schema schema :table view-name})]
@@ -294,7 +295,7 @@
 
   (drop-view! [_ view-name source-schema]
     (let [schema (or source-schema "public")
-          qname  (str "\"" schema "\".\"" view-name "\"")]
+          qname  (ddl/quote-fqname schema view-name)]
       (try
         (jdbc/execute! conn [(str "DROP VIEW IF EXISTS " qname)])
         (catch Exception e
