@@ -74,3 +74,12 @@
             result (svc/apply-pgpass uri)]
         (is (nil? (:password result)))
         (is (= uri (dissoc result :password)))))))
+
+(deftest test-postgresql-password-precedence
+  (with-pgpass-file "*:*:*:*:from-file\n"
+    (fn []
+      (let [uri {:type :pgsql :host "localhost" :user "u" :db "db"}]
+        (is (= "explicit" (:password (svc/resolve-password (assoc uri :password "explicit") "from-env"))))
+        (is (= "from-env" (:password (svc/resolve-password uri "from-env"))))
+        (is (= "from-file" (:password (svc/resolve-password uri ""))))
+        (is (= "from-file" (:password (svc/resolve-password uri nil))))))))

@@ -95,3 +95,11 @@
               (or (:db uri-map) "")
               (:user uri-map))]
       (if pw (assoc uri-map :password pw) uri-map))))
+
+(defn resolve-password
+  "Prefer explicit connection parameters, then PGPASSWORD, then the password file."
+  [uri-map env-password]
+  (cond
+    (:password uri-map) uri-map
+    (seq env-password) (assoc uri-map :password env-password)
+    :else (apply-pgpass uri-map)))
