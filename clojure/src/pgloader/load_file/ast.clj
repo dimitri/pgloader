@@ -93,8 +93,8 @@
             (when-not svc
               (throw (ex-info (str "pg_service.conf: service '" service-name "' not found")
                               {:service service-name})))
-            (merge {:type :pgsql :raw uri-str} svc))
-          (pgloader.pg-service/apply-pgpass
+            (pg-service/resolve-password (merge {:type :pgsql :raw uri-str} svc) (System/getenv "PGPASSWORD")))
+          (pg-service/resolve-password
            (merge {:type     :pgsql
                    :host     host
                    :port     (if (pos? (.getPort uri)) (.getPort uri) 5432)
@@ -106,7 +106,8 @@
                                   ":" (if (pos? (.getPort uri)) (.getPort uri) 5432)
                                   "/" db
                                   (when raw-query (str "?" raw-query)))}
-                  table-from-query)))
+                  table-from-query)
+           (System/getenv "PGPASSWORD")))
 
         ("mssql" "sqlserver")
         (merge {:type     :mssql
