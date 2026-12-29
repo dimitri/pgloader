@@ -226,6 +226,10 @@
             temporal-int-default? (and coerced-default
                                        (re-find #"(?i)^(timestamp|date|time)" (or pg-type ""))
                                        (re-matches #"^-?\d+$" (str coerced-default)))
+            ;; PostgreSQL deparses string constants as typed SQL literals.
+            text-literal (when (and (:pgsql-default? col) column-default (not (:cast-fn col)))
+                           (second (re-matches #"(?s)('(?:[^']|'')*+')::(?:text|character varying|character)"
+                                               column-default)))
             default-str (when (and coerced-default
                                    ;; serial types come with their own nextval() default
                                    (not (serial-type? pg-type))
@@ -233,7 +237,7 @@
                                    (not= "" (str coerced-default))
                                    (not zero?)
                                    (not temporal-int-default?))
-                          (str " DEFAULT " (format-default coerced-default)))]
+                          (str " DEFAULT " (or text-literal (format-default coerced-default))))]
         (str "  " quoted-name " " pg-type
              (when (and (false? is-nullable)
                         (not (auto-increment? extra))

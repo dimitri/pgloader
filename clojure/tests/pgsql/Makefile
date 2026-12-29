@@ -16,6 +16,7 @@ populate:
 	java -jar $(JAR) /suite/source/load-track.load
 	java -jar $(JAR) /suite/source/load-places.load
 	java -jar $(JAR) /suite/source/load-timestamps.load
+	psql -X -v ON_ERROR_STOP=1 -h source -d source -f /suite/source/07-defaults.sql
 
 run: populate
 	$(PGLOADER_CMD) /suite/pgsql.load
