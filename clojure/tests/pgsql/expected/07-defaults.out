@@ -1,0 +1,5 @@
+Output format is unaligned.
+BEGIN
+ready|O'Brien|0
+INSERT 0 1
+ROLLBACK
