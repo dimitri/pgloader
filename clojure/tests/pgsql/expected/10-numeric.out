@@ -1,0 +1,6 @@
+Output format is unaligned.
+price|numeric(12,2)
+units|numeric(7,0)
+raw|numeric
+rounded|numeric(7,-2)
+9.99|12|0.123|1200

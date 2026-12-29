@@ -93,6 +93,13 @@
     (let [elem (subs udt-name 1)]
       (str (get udt-type-map elem elem) "[]"))))
 
+(defn- numeric-type [{:keys [numeric_precision numeric_scale]}]
+  (if (and numeric_precision numeric_scale)
+    ;; Some PostgreSQL versions expose negative scales as unsigned 11-bit values.
+    (let [scale (if (> numeric_scale 1023) (- numeric_scale 2048) numeric_scale)]
+      (str "numeric(" numeric_precision "," scale ")"))
+    "numeric"))
+
 (defn- detect-autoincrement
   "Detect if a column is auto-increment (serial/bigserial/identity)
    by checking the column_default for nextval() or identity patterns."
@@ -176,6 +183,7 @@
                                           :source-column-type col-type
                                           :column-type (cond
                                                          (and ai is-pk) "bigserial"
+                                                         (= col-type "numeric") (numeric-type c)
                                                          (= col-type "ARRAY")
                                                          (or (pg-array-type->pg (:udt_name c)) "text[]")
                                                          ;; Preserve precision for temporal types
@@ -278,6 +286,7 @@
                                 (let [col-type (:data_type c)]
                                   {:column-name    (:column_name c)
                                    :column-type    (cond
+                                                     (= col-type "numeric") (numeric-type c)
                                                      (= col-type "ARRAY")
                                                      (or (pg-array-type->pg (:udt_name c)) "text[]")
                                                      (and (re-find #"(?i)^(timestamp|time)\b" (pg-type->pg col-type))

@@ -11,6 +11,7 @@ all: run
 # the pgsql-to-pgsql path is testing.
 populate:
 	java -jar $(JAR) /suite/source/load-chinook.load
+	psql -X -v ON_ERROR_STOP=1 -h source -d source -f /suite/source/10-numeric.sql
 	java -jar $(JAR) /suite/source/load-sqlite.load
 	java -jar $(JAR) /suite/source/load-dbf.load
 	java -jar $(JAR) /suite/source/load-track.load
