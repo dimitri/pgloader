@@ -1,6 +1,8 @@
 (ns pgloader.ddl-test
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.string :as str]
+            [pgloader.cast :as cast]
+            [pgloader.load-file.parser :as parser]
             [pgloader.ddl.common :as ddl]
             [pgloader.source.mysql]))
 
@@ -11,6 +13,17 @@
 (deftest test-quote-fqname
   (is (= "\"public\".\"users\"" (ddl/quote-fqname "public" "users")))
   (is (= "\"users\"" (ddl/quote-fqname "users"))))
+
+(deftest test-keep-character-typemod
+  (let [cmd (:ok (parser/parse-string
+                  "LOAD DATABASE FROM mysql://user@localhost/mydb INTO postgresql:///target
+                   CAST type varchar to varchar keep typemod, type char to char keep typemod;"))
+        cols [{:column-name "code" :column-type "char(20)" :is-nullable true}
+              {:column-name "description" :column-type "varchar(80)" :is-nullable true}]]
+    (is (= ["  \"code\" char(20)" "  \"description\" varchar(80)"]
+           (mapv ddl/column-def (cast/apply-type-overrides cols (:cast-rules cmd)))))
+    (is (= ["  \"code\" varchar(20)" "  \"description\" varchar"]
+           (mapv ddl/column-def cols)))))
 
 (deftest test-column-def
   (let [col {:column-name "id"

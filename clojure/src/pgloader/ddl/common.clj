@@ -202,14 +202,16 @@
   [col]
   (let [{:keys [column-name column-type column-default is-nullable extra
                 generated-expression]} col
-        ;; Use column-type directly only when a cast rule actually changed the type
-        ;; (i.e., :source-column-type differs from :column-type, meaning :target-type
-        ;; was applied). When source equals column-type, no target was set; still call
-        ;; pg-type-for so MySQL type names (datetime, etc.) map to their PG equivalents.
+        ;; An explicit character cast can keep the source type and its length.
+        ;; Check it before falling back to the default MySQL type mapping.
         src-type (:source-column-type col)
-        pg-type (if (and src-type (not= src-type column-type))
-                  column-type
-                  (pg-type-for (or src-type column-type) extra))
+        pg-type (cond
+                  (and (:keep-typemod col)
+                       (re-matches #"(?i)char|varchar" column-type))
+                  (str column-type (re-find #"\(\d+\)$" src-type))
+
+                  (and src-type (not= src-type column-type)) column-type
+                  :else (pg-type-for (or src-type column-type) extra))
         quoted-name (identifier-quote column-name)]
     (if generated-expression
       ;; PostgreSQL only supports STORED generated columns (no VIRTUAL).

@@ -408,6 +408,10 @@
                 (:target-type rule)
                 (assoc :column-type (:target-type rule))
 
+                (and (:target-type rule)
+                     (false? (get-in rule [:options :drop-typemod])))
+                (assoc :keep-typemod true)
+
                 (and (get-in rule [:options :drop-typemod])
                      (:target-type rule))
                 (assoc :column-type
