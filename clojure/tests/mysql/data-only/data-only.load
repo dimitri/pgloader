@@ -1,0 +1,19 @@
+-- The target has its own primary key. Do not import indexes, primary keys,
+-- foreign keys or CHECK constraints from the source catalog.
+LOAD DATABASE
+     FROM mysql://root:rootpassword@mysql:3306/pgloader_mytest?useSSL=false
+     INTO postgresql://pgloader:pgloader@postgres:5432/target
+
+     WITH data only, reset no sequences
+     INCLUDING ONLY TABLE NAMES MATCHING 'users', 'orders', 'salary_check'
+     ALTER SCHEMA 'pgloader_mytest' RENAME TO 'data_only'
+
+     BEFORE LOAD DO
+       $$ CREATE SCHEMA IF NOT EXISTS data_only; $$,
+       $$ DROP TABLE IF EXISTS data_only.orders, data_only.users, data_only.salary_check; $$,
+       $$ CREATE TABLE data_only.users (
+            id integer PRIMARY KEY, name text, email text, age integer, created_at timestamptz); $$,
+       $$ CREATE TABLE data_only.orders (
+            id integer, user_id integer, amount numeric, status text, ordered_at timestamptz); $$,
+       $$ CREATE TABLE data_only.salary_check (
+            id integer, name text, salary numeric, age integer); $$;
