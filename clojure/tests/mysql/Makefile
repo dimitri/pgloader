@@ -2,13 +2,17 @@ JAR          ?= /pgloader.jar
 PGLOADER_CMD ?= java -jar $(JAR)
 REGRESS_FLAGS ?=
 
-.PHONY: all mytest sakila f1db source mytest-v3 my-cnf
+.PHONY: all mytest sakila f1db source mytest-v3 my-cnf data-only
 
-all: mytest sakila f1db my-cnf
+all: mytest sakila f1db my-cnf data-only
 
 mytest:
 	$(PGLOADER_CMD) mytest/mytest.load
 	java -jar $(JAR) regress $(REGRESS_FLAGS) mytest
+
+data-only:
+	$(PGLOADER_CMD) data-only/data-only.load
+	java -jar $(JAR) regress $(REGRESS_FLAGS) data-only
 
 sakila:
 	$(PGLOADER_CMD) sakila/sakila.load

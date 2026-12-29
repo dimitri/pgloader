@@ -667,8 +667,10 @@
                     (let [failed-tables (atom #{})
                           table-oids    (atom {})
                           preserve-index-names? (get with-options :preserve-index-names false)
-                          create-indexes? (or (get with-options :create-indexes false)
-                                              (get with-options :reindex false))
+                          data-only?    (:data-only with-options)
+                          ;; Explicit reindex drops indexes before COPY and must rebuild them.
+                          create-indexes? (or (:reindex with-options)
+                                              (and (not data-only?) (:create-indexes with-options)))
                           schema-only?  (get with-options :schema-only false)
                 ;; workers: parallel table copies; default 4 for DB sources, 8 for file sources (v3 defaults)
                           workers       (or (get with-options :workers)
@@ -699,7 +701,7 @@
                           pkey-alter-sqls (atom [])]
           ;; drop schema — executed once per schema before per-table DDL
                       (when (and (get with-options :drop-schema false)
-                                 (not (get with-options :data-only false)))
+                                 (not data-only?))
                         (let [schemas (distinct (map #(or (:schema %) "public") cat))]
                           (doseq [schema schemas]
                             (log/info (str "Dropping schema " schema " CASCADE"))
@@ -731,7 +733,7 @@
            ;; is set, or table already exists (e.g. created by BEFORE LOAD DO).
                       (when (and (get with-options :create-tables false)
                                  (not (get with-options :create-no-tables false))
-                                 (not (get with-options :data-only false)))
+                                 (not data-only?))
                         ;; Ensure extensions required by column defaults exist
                         ;; (e.g. pgcrypto for gen_random_uuid() on PG < 13).
                         (ensure-uuid-extension! pg-conn cat)
@@ -1044,7 +1046,7 @@
                             (stats/update-entry! :post "Primary Keys"
                                                  :rows (count @pkey-alter-sqls)
                                                  :total-nanos (- (System/nanoTime) pk-start)))))
-                      (when (get with-options :foreign-keys false)
+                      (when (and (not data-only?) (:foreign-keys with-options))
                         (log/info "Creating foreign keys")
                         (stats/new-entry! :post "Create Foreign Keys")
                         (let [start          (System/nanoTime)
@@ -1070,7 +1072,7 @@
                                                   (:table-name t)
                                                   (:checks t)))
                                                cat)]
-                        (when (seq all-checks)
+                        (when (and (not data-only?) (seq all-checks))
                           (log/info "Creating CHECK constraints")
                           (stats/new-entry! :post "Create Check Constraints")
                           (let [start (System/nanoTime)]
