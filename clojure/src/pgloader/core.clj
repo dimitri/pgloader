@@ -177,7 +177,8 @@
         ;; Filter declared columns to only those that actually exist in the target table.
         ;; This matches v3 behavior: columns listed in the load file that don't exist in
         ;; the table are silently skipped (data for those positions is dropped).
-        actual-cols (actual-table-columns pg-conn (:target-schema ts) (:target-table ts))
+        actual-cols (or (:target-columns ts)
+                        (actual-table-columns pg-conn (:target-schema ts) (:target-table ts)))
         source-cols (:columns ts)
         [kept-cols kept-indices]
         (if (seq actual-cols)
@@ -189,7 +190,10 @@
             [(mapv first pairs) (mapv second pairs)])
           [source-cols (vec (range (count source-cols)))])
         ts           (assoc ts :columns kept-cols)
-        row-filter-fn (when (< (count kept-cols) (count source-cols))
+        ;; MySQL already projects the kept columns in its SELECT. Applying the
+        ;; original positions again would shift values after a missing column.
+        row-filter-fn (when (and (not (:target-columns ts))
+                                 (< (count kept-cols) (count source-cols)))
                         (let [^ints idx-arr (int-array kept-indices)]
                           (fn [row]
                             (mapv #(nth row % nil) idx-arr))))
@@ -837,6 +841,14 @@
                                               (try
                                                 (let [schema      (or (:schema t) "public")
                                                       table       (:table-name t)
+                                                      target-cols (when (and (:data-only with-options)
+                                                                             (#{:mysql :mariadb} (:type source-uri))
+                                                                             (not (:citus-read-sql t))
+                                                                             (not (:quote-ids with-options)))
+                                                                    (actual-table-columns worker-pg schema table))
+                                                      t           (if (seq target-cols)
+                                                                    (mysql-source/match-target-columns t target-cols)
+                                                                    t)
                                                       cols        (:columns t)
                                                       table-label (table-stats-label schema table)]
                                                   (when-not (@failed-tables table)
@@ -845,6 +857,7 @@
                                       ;; since PostgreSQL cannot accept values for them.
                                                           copy-cols (remove :generated-expression cols)
                                                           ts (cond-> {:schema schema :table-name table :columns copy-cols
+                                                                      :target-columns target-cols
                                                                       :source-schema (:source-schema t)
                                                                       :source-table-name (:source-table-name t)}
                                                                (:citus-read-sql t) (assoc :citus-read-sql (:citus-read-sql t)))

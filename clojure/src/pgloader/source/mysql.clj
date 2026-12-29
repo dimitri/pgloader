@@ -65,6 +65,19 @@
       (:snake-case-ids table-spec)
       :quote-ids))
 
+(defn match-target-columns
+  "Prefer exact target column names, then try the lowercase spelling used by
+   unquoted PostgreSQL identifiers. Keep index definitions in sync with COPY."
+  [table target-columns]
+  (let [resolve-name (fn [name]
+                       (or (target-columns name)
+                           (target-columns (str/lower-case name))
+                           name))]
+    (-> table
+        (update :columns #(mapv (fn [col] (update col :column-name resolve-name)) %))
+        (update :primary-key #(mapv resolve-name %))
+        (update :indexes #(mapv (fn [idx] (update idx :columns (partial mapv resolve-name))) %)))))
+
 (defn- parse-mysql-server-version
   "Query the server once and return a map describing its variant and version.
    Returns {:variant :mysql/:mariadb :major-version N :version-string \"...\"}."
