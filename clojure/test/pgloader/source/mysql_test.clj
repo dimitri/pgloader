@@ -47,3 +47,13 @@
       (is (= "Xdead"
              (convert (byte-array [(unchecked-byte 0xde) (unchecked-byte 0xad)]) "VARBINARY"
                       {:column-type "varbinary(2)"} nil 1 StandardCharsets/UTF_8))))))
+
+(deftest test-data-only-column-names
+  (let [table {:columns [{:column-name "MY_COLUMN"} {:column-name "Code"} {:column-name "Missing"}]
+               :primary-key ["MY_COLUMN"]
+               :indexes [{:columns ["Code" "MY_COLUMN"]}]}
+        target #{"my_column" "code" "Code"}
+        aligned (mysql/match-target-columns table target)]
+    (is (= ["my_column" "Code" "Missing"] (mapv :column-name (:columns aligned))))
+    (is (= ["my_column"] (:primary-key aligned)))
+    (is (= ["Code" "my_column"] (get-in aligned [:indexes 0 :columns])))))
