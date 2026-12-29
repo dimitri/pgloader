@@ -1,0 +1,2 @@
+Output format is unaligned.
+FOREIGN KEY (y, x) REFERENCES fk_parent(a, b) ON DELETE CASCADE
