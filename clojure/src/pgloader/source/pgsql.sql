@@ -70,28 +70,27 @@ SELECT a.attname AS column_name,
 
 -- :name table-fkeys :? :*
 -- :doc Foreign key constraints for a table
-SELECT tc.constraint_name,
-       kcu.column_name,
-       ccu.table_schema  AS foreign_table_schema,
-       ccu.table_name    AS foreign_table_name,
-       ccu.column_name   AS foreign_column_name,
-       rc.update_rule,
-       rc.delete_rule
-  FROM information_schema.table_constraints tc
-  JOIN information_schema.key_column_usage kcu
-    ON kcu.constraint_name = tc.constraint_name
-   AND kcu.table_schema    = tc.table_schema
-   AND kcu.table_name      = tc.table_name
-  JOIN information_schema.constraint_column_usage ccu
-    ON ccu.constraint_name = tc.constraint_name
-   AND ccu.table_schema    = tc.table_schema
-  JOIN information_schema.referential_constraints rc
-    ON rc.constraint_name  = tc.constraint_name
-   AND rc.constraint_schema = tc.table_schema
- WHERE tc.constraint_type  = 'FOREIGN KEY'
-   AND tc.table_schema     = :schema
-   AND tc.table_name       = :table
- ORDER BY tc.constraint_name, kcu.ordinal_position
+SELECT fk.conname AS constraint_name,
+       src.attname AS column_name,
+       n.nspname AS foreign_table_schema,
+       rt.relname AS foreign_table_name,
+       dst.attname AS foreign_column_name,
+       CASE fk.confupdtype WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT'
+            WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'd' THEN 'SET DEFAULT' END AS update_rule,
+       CASE fk.confdeltype WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT'
+            WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'd' THEN 'SET DEFAULT' END AS delete_rule
+  FROM pg_constraint fk
+  JOIN pg_class t ON t.oid = fk.conrelid
+  JOIN pg_namespace n ON n.oid = t.relnamespace
+  JOIN pg_class rt ON rt.oid = fk.confrelid
+   AND rt.relnamespace = t.relnamespace
+ CROSS JOIN LATERAL generate_subscripts(fk.conkey, 1) AS k(pos)
+  JOIN pg_attribute src ON src.attrelid = t.oid AND src.attnum = fk.conkey[k.pos]
+  JOIN pg_attribute dst ON dst.attrelid = rt.oid AND dst.attnum = fk.confkey[k.pos]
+ WHERE fk.contype = 'f'
+   AND n.nspname = :schema
+   AND t.relname = :table
+ ORDER BY fk.conname, k.pos
 
 -- :name table-relpages :? :1
 -- :doc Number of 8kB disk pages in a table (pg_class.relpages); used to compute ctid ranges
