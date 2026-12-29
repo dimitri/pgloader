@@ -1,0 +1,5 @@
+Output format is unaligned.
+BEGIN
+40|copied
+UPDATE 1
+ROLLBACK
