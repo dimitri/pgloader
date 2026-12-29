@@ -14,6 +14,7 @@ populate:
 	java -jar $(JAR) /suite/source/load-sqlite.load
 	java -jar $(JAR) /suite/source/load-dbf.load
 	java -jar $(JAR) /suite/source/load-track.load
+	psql -X -v ON_ERROR_STOP=1 -h source -d source -f /suite/source/11-quote.sql
 	java -jar $(JAR) /suite/source/load-places.load
 	java -jar $(JAR) /suite/source/load-timestamps.load
 
