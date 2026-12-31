@@ -29,7 +29,7 @@
   {"smallint" "smallint"
    "integer" "integer"
    "bigint" "bigint"
-   "real" "double precision"
+   "real" "real"
    "double precision" "double precision"
    "numeric" "numeric"
    "boolean" "boolean"
@@ -47,6 +47,7 @@
    "json" "json"
    "jsonb" "jsonb"
    "uuid" "uuid"
+   "xml" "xml"
    "inet" "inet"
    "point" "point"
    "line" "line"
@@ -92,6 +93,20 @@
   (when (and udt-name (str/starts-with? udt-name "_"))
     (let [elem (subs udt-name 1)]
       (str (get udt-type-map elem elem) "[]"))))
+
+(defn- source-column-type->pg
+  "Target type of a column that keeps its source type, from an
+   information_schema.columns row."
+  [{:keys [data_type udt_name datetime_precision character_maximum_length]}]
+  (let [pg-type (pg-type->pg data_type)
+        typemod (cond
+                  (re-find #"^(timestamp|time)" pg-type) datetime_precision
+                  ;; a bare bit is bit(1): keep the length of bit(n)
+                  (#{"bit" "varbit"} pg-type)            character_maximum_length)]
+    (cond
+      (= data_type "ARRAY") (or (pg-array-type->pg udt_name) "text[]")
+      typemod               (str pg-type "(" typemod ")")
+      :else                 pg-type)))
 
 (defn- detect-autoincrement
   "Detect if a column is auto-increment (serial/bigserial/identity)
@@ -170,19 +185,15 @@
                       :source-schema schema
                       :columns (mapv (fn [c]
                                        (let [col-type (:data_type c)
+                                             pg-type (source-column-type->pg c)
                                              is-pk (some #(= (:column_name c) %) (mapv :column_name pkeys))
                                              ai (detect-autoincrement (:column_default c) (:column_name c) col-type)]
                                          {:column-name (:column_name c)
                                           :source-column-type col-type
-                                          :column-type (cond
-                                                         (and ai is-pk) "bigserial"
-                                                         (= col-type "ARRAY")
-                                                         (or (pg-array-type->pg (:udt_name c)) "text[]")
-                                                         ;; Preserve precision for temporal types
-                                                         (and (re-find #"(?i)^(timestamp|time)\b" (pg-type->pg col-type))
-                                                              (:datetime_precision c))
-                                                         (str (pg-type->pg col-type) "(" (:datetime_precision c) ")")
-                                                         :else (pg-type->pg col-type))
+                                          :column-type (if (and ai is-pk)
+                                                         "bigserial"
+                                                         pg-type)
+                                          :pg-type (when-not ai pg-type)
                                           :is-nullable (= "YES" (:is_nullable c))
                                           :column-default (when-not ai (:column_default c))
                                           :extra (when ai "auto_increment")}))
@@ -275,18 +286,14 @@
          :source-schema schema
          :is-view       true
          :columns       (mapv (fn [c]
-                                (let [col-type (:data_type c)]
-                                  {:column-name    (:column_name c)
-                                   :column-type    (cond
-                                                     (= col-type "ARRAY")
-                                                     (or (pg-array-type->pg (:udt_name c)) "text[]")
-                                                     (and (re-find #"(?i)^(timestamp|time)\b" (pg-type->pg col-type))
-                                                          (:datetime_precision c))
-                                                     (str (pg-type->pg col-type) "(" (:datetime_precision c) ")")
-                                                     :else (pg-type->pg col-type))
-                                   :is-nullable    true
-                                   :column-default nil
-                                   :extra          nil}))
+                                (let [pg-type (source-column-type->pg c)]
+                                  {:column-name        (:column_name c)
+                                   :source-column-type (:data_type c)
+                                   :column-type        pg-type
+                                   :pg-type            pg-type
+                                   :is-nullable        true
+                                   :column-default     nil
+                                   :extra              nil}))
                               cols)
          :primary-key   (mapv :column_name pkeys)
          :indexes       []
