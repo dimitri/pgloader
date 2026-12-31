@@ -203,8 +203,10 @@
                                        (:target-table table-spec)))
                         (recur (inc bad-idx) (inc errors) (+ rows-ok sub-rows)
                                (or paths reject-paths)))
-                      ;; sub-result is a bisect result map
-                      (recur (inc bad-idx)
+                      ;; sub-result is a bisect result map. The bad row is still
+                      ;; pending: resume from it, so that it is rejected, or loaded
+                      ;; when it was only a duplicate of a row rejected just now.
+                      (recur bad-idx
                              (+ errors (:errors sub-result))
                              (+ rows-ok (:rows-ok sub-result))
                              (:reject-paths sub-result))))
