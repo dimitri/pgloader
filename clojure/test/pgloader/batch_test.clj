@@ -2,7 +2,9 @@
   (:require [clojure.test :refer [deftest is testing]]
             [pgloader.batch :as batch]
             [pgloader.copy :as copy])
-  (:import [org.postgresql.util PSQLException]
+  (:import [org.postgresql PGConnection]
+           [org.postgresql.util PSQLException ServerErrorMessage]
+           [java.sql Connection]
            [java.nio.charset StandardCharsets]
            [pgloader.batch Batch]))
 
@@ -73,3 +75,72 @@
                         {:column-name "email"}]})]
     (is (= "COPY \"public\".\"users\" (\"id\", \"name\", \"email\") FROM STDIN WITH (FORMAT TEXT)"
            sql))))
+
+;; ── Error recovery ──────────────────────────────────────────────────────────
+;; A fake COPY target that behaves like PostgreSQL: bad input and duplicate keys
+;; are reported with a COPY line number, foreign key violations at the end of the
+;; command and without one.
+
+(defn- pg-error [message context]
+  (PSQLException.
+   (ServerErrorMessage. (str "SERROR\u0000M" message "\u0000"
+                             (when context (str "W" context "\u0000"))))))
+
+(defn- run-retry
+  "Run retry-batch! over rows, maps of :id and an optional :bad (:input or :fk).
+   Returns the result, with the ids :loaded and the [id message] pairs :rejected."
+  [rows]
+  (let [loaded   (atom [])
+        rejected (atom [])
+        conn     (reify
+                   PGConnection
+                   Connection
+                   (commit [_])
+                   (rollback [_]))
+        send     (fn [_ _ start end _]
+                   (let [chunk (subvec rows start end)]
+                     (loop [i 0 seen (set @loaded)]
+                       (when-let [{:keys [id bad]} (get chunk i)]
+                         (when-let [msg (cond (= :input bad) "invalid input"
+                                              (seen id)      "duplicate key")]
+                           (throw (pg-error msg (str "COPY t, line " (inc i)))))
+                         (recur (inc i) (conj seen id))))
+                     (when (some #(= :fk (:bad %)) chunk)
+                       (throw (pg-error "foreign key violation" nil)))
+                     (swap! loaded into (map :id chunk))))
+        reject   (fn [_ idx _ e]
+                   (swap! rejected conj
+                          [(:id (rows idx))
+                           (second (re-find #"ERROR: ([^\n]*)" (ex-message e)))])
+                   nil)]
+    (with-redefs-fn {#'batch/send-rows!        send
+                     #'batch/write-reject-row! reject}
+      #(assoc (batch/retry-batch! {:row-count (count rows)}
+                                  {:target-schema "public" :target-table "t"
+                                   :columns [{:column-name "id"}]}
+                                  nil conn)
+              :loaded @loaded
+              :rejected @rejected))))
+
+(deftest test-retry-batch-accounts-for-every-row
+  (testing "a row rejected by line number, after a foreign key violation"
+    (is (= {:errors 2 :rows-ok 2 :reject-paths nil
+            :loaded [1 4]
+            :rejected [[2 "foreign key violation"] [3 "invalid input"]]}
+           (run-retry [{:id 1} {:id 2 :bad :fk} {:id 3 :bad :input} {:id 4}]))))
+  (testing "a duplicate of a rejected row is not a duplicate any more"
+    (is (= {:errors 1 :rows-ok 2 :reject-paths nil
+            :loaded [1 2]
+            :rejected [[2 "foreign key violation"]]}
+           (run-retry [{:id 1} {:id 2 :bad :fk} {:id 2}]))))
+  (testing "any mix of good and bad rows"
+    (doseq [kinds (for [a [nil :fk :input] b [nil :fk :input] c [nil :fk :input]
+                        d [nil :fk :input] e [nil :fk :input]]
+                    [a b c d e])]
+      (let [rows   (vec (map-indexed (fn [i bad] {:id i :bad bad}) kinds))
+            result (run-retry rows)]
+        (is (= (map :id (remove :bad rows)) (:loaded result)) (str kinds))
+        (is (= (map :id (filter :bad rows)) (map first (:rejected result))) (str kinds))
+        (is (= [(count (filter :bad rows)) (count (remove :bad rows))]
+               [(:errors result) (:rows-ok result)])
+            (str kinds))))))
