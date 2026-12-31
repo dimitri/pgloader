@@ -1,6 +1,7 @@
 (ns pgloader.ddl-test
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.string :as str]
+            [pgloader.cast :as cast]
             [pgloader.ddl.common :as ddl]
             [pgloader.source.mysql]))
 
@@ -486,3 +487,34 @@
   (is (= ["CREATE SCHEMA IF NOT EXISTS \"shopdb\";"
           "CREATE SCHEMA IF NOT EXISTS \"public\";"]
          (ddl/create-schemas-sql ["shopdb" "public" nil "shopdb"]))))
+
+(deftest test-column-def-pgsql-source
+  (let [ddl (fn [pg-type & {:as col}]
+              (ddl/column-def (merge {:column-name "c" :source-column-type pg-type
+                                      :column-type pg-type :pg-type pg-type
+                                      :is-nullable true}
+                                     col)))]
+    (testing "PostgreSQL types are kept, even when MySQL has a type of that name"
+      (doseq [t ["interval" "bytea" "inet" "money" "json" "point" "polygon"
+                 "int4range" "daterange" "bit(8)" "varbit(5)" "timetz(6)"]]
+        (is (= (str "  \"c\" " t) (ddl t)))))
+    (testing "defaults of kept types are SQL expressions"
+      (is (= "  \"c\" interval NOT NULL DEFAULT '1 day'::interval"
+             (ddl "interval" :column-default "'1 day'::interval" :is-nullable false)))
+      (is (= "  \"c\" bytea DEFAULT '\\x00ff'::bytea"
+             (ddl "bytea" :column-default "'\\x00ff'::bytea")))
+      (is (= "  \"c\" money DEFAULT (0)::money"
+             (ddl "money" :column-default "(0)::money"))))
+    (testing "cast rules win"
+      (let [cast (fn [target]
+                   (-> [{:column-name "c" :source-column-type "json" :column-type "json"
+                         :pg-type "json" :is-nullable true}]
+                       (cast/apply-type-overrides
+                        [{:source {:type :type :name "json"} :target-type target}])
+                       first
+                       ddl/column-def))]
+        (is (= "  \"c\" jsonb" (cast "jsonb")))
+        (is (= "  \"c\" text" (cast "text")))))
+    (testing "other sources still map MySQL type names"
+      (is (= "  \"c\" jsonb"
+             (ddl/column-def {:column-name "c" :column-type "json" :is-nullable true}))))))
