@@ -1,0 +1,29 @@
+-- Seed a 'column_types' schema in the source PostgreSQL: a pgsql-to-pgsql load
+-- must keep these types, some of which are named like a MySQL type or start
+-- like one (json, point, bit, interval), together with their defaults.
+LOAD CSV
+     FROM inline
+          (id, iv, ba, ip, mo, js, pt, r4, b8, re)
+     INTO postgresql://pgloader:pgloader@source:5432/source
+     TARGET TABLE column_types.kept
+
+     WITH truncate,
+          fields terminated by '|'
+
+     BEFORE LOAD DO
+       $$ CREATE SCHEMA IF NOT EXISTS column_types; $$,
+       $$ DROP TABLE IF EXISTS column_types.kept CASCADE; $$,
+       $$ CREATE TABLE column_types.kept (
+            id integer PRIMARY KEY,
+            iv interval  DEFAULT '1 day',
+            ba bytea     DEFAULT '\x00ff',
+            ip inet      DEFAULT '0.0.0.0',
+            mo money     DEFAULT 0,
+            js json      DEFAULT '{"b": 1, "a": 2}',
+            pt point     DEFAULT '(0,0)',
+            r4 int4range DEFAULT '[1,2)',
+            b8 bit(8)    DEFAULT B'00000001',
+            re real      DEFAULT 0.5
+          ); $$;
+
+1|2 days 03:00:00|\xdeadbeef|10.0.0.1|12.50|{"b": 1, "a": 2}|(1,2)|[1,5)|10101010|1.5

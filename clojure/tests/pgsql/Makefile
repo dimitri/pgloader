@@ -16,6 +16,7 @@ populate:
 	java -jar $(JAR) /suite/source/load-track.load
 	java -jar $(JAR) /suite/source/load-places.load
 	java -jar $(JAR) /suite/source/load-timestamps.load
+	java -jar $(JAR) /suite/source/load-column-types.load
 
 run: populate
 	$(PGLOADER_CMD) /suite/pgsql.load

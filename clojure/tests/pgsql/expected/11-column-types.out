@@ -1,0 +1,19 @@
+ attname |   type    |         default          
+---------+-----------+--------------------------
+ id      | integer   | 
+ iv      | interval  | '1 day'::interval
+ ba      | bytea     | '\x00ff'::bytea
+ ip      | inet      | '0.0.0.0'::inet
+ mo      | money     | 0
+ js      | json      | '{"b": 1, "a": 2}'::json
+ pt      | point     | '(0,0)'::point
+ r4      | int4range | '[1,2)'::int4range
+ b8      | bit(8)    | '00000001'::"bit"
+ re      | real      | 0.5
+(10 rows)
+
+ id |       iv        |     ba     |    ip    |   mo   |        js        |  pt   |  r4   |    b8    | re  
+----+-----------------+------------+----------+--------+------------------+-------+-------+----------+-----
+  1 | 2 days 03:00:00 | \xdeadbeef | 10.0.0.1 | $12.50 | {"b": 1, "a": 2} | (1,2) | [1,5) | 10101010 | 1.5
+(1 row)
+

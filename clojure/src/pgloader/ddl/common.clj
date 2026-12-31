@@ -207,7 +207,10 @@
         ;; was applied). When source equals column-type, no target was set; still call
         ;; pg-type-for so MySQL type names (datetime, etc.) map to their PG equivalents.
         src-type (:source-column-type col)
-        pg-type (if (and src-type (not= src-type column-type))
+        ;; Likewise a PostgreSQL source column, whose :pg-type is already a target
+        ;; type: names such as interval or json mean something else in pg-type-for.
+        keep-type? (and (:pg-type col) (= (:pg-type col) column-type))
+        pg-type (if (or keep-type? (and src-type (not= src-type column-type)))
                   column-type
                   (pg-type-for (or src-type column-type) extra))
         quoted-name (identifier-quote column-name)]
@@ -233,7 +236,12 @@
                                    (not= "" (str coerced-default))
                                    (not zero?)
                                    (not temporal-int-default?))
-                          (str " DEFAULT " (format-default coerced-default)))]
+                          (str " DEFAULT "
+                               ;; The default of a kept type is an SQL expression that
+                               ;; is valid as is, e.g. '1 day'::interval.
+                               (if (and keep-type? (not= "text" pg-type) (not (:cast-fn col)))
+                                 column-default
+                                 (format-default coerced-default))))]
         (str "  " quoted-name " " pg-type
              (when (and (false? is-nullable)
                         (not (auto-increment? extra))

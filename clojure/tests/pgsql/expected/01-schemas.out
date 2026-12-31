@@ -1,11 +1,12 @@
- schema_name 
--------------
+ schema_name  
+--------------
  chinook
+ column_types
  dbf
  places
  public
  sqlite
  timestamps
  track
-(7 rows)
+(8 rows)
 
